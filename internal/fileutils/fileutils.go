@@ -9,7 +9,7 @@ import (
 )
 
 // Download a file from a URL.
-func Download(url, user, pass, path string) error {
+func Download(url, user, pass, path string) (err error) {
 	directory := filepath.Dir(path)
 
 	if _, err := os.Stat(directory); os.IsNotExist(err) {
@@ -23,7 +23,12 @@ func Download(url, user, pass, path string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	// A failed close can mean the file was not fully written, so report it.
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -38,14 +43,14 @@ func Download(url, user, pass, path string) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("bad status: %s", resp.Status)
 	}
 
 	_, err = io.Copy(f, resp.Body)
-	if err != nil  {
+	if err != nil {
 		return err
 	}
 
